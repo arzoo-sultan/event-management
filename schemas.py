@@ -3,7 +3,13 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-
+EVENT_EXAMPLE = {
+    "title": "Python Workshop",
+    "description": "Hands-on FastAPI session",
+    "event_date": "2027-01-20",
+    "location": "Lahore Office",
+    "max_capacity": 30,
+}
 class EventBase(BaseModel):
     """Fields shared by all event schemas."""
 
@@ -20,10 +26,13 @@ class EventBase(BaseModel):
 class EventCreate(EventBase):
     """Data needed to create an event."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [EVENT_EXAMPLE]})
+
 
 class EventUpdate(EventBase):
     """Data needed to replace an event (PUT)."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [EVENT_EXAMPLE]})
 
 class EventResponse(EventBase):
     """Data sent back to the user."""
@@ -36,7 +45,14 @@ class EventResponse(EventBase):
 class RegistrationCreate(BaseModel):
     """Data needed to register an employee."""
 
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config =     model_config = ConfigDict(
+        str_strip_whitespace=True,
+        json_schema_extra={
+            "examples": [
+                {"employee_name": "Ali", "employee_email": "ali@acme.com"}
+            ]
+        },
+    )
 
     employee_name: str = Field(min_length=1, max_length=100)
     employee_email: EmailStr
