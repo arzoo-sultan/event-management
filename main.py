@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models import Event
 import services
 from db import Base, engine, get_db
-from schemas import EventCreate, EventResponse, EventUpdate
+from schemas import (
+    EventCreate,
+    EventResponse,
+    EventUpdate,
+    RegistrationCreate,
+    RegistrationResponse,
+)
 
 
 @asynccontextmanager
@@ -79,3 +85,47 @@ async def delete_event(
 ):
     """Delete an event."""
     await services.delete_event(db, event)
+@app.post(
+    "/events/{event_id}/registrations",
+    response_model=RegistrationResponse,
+    status_code=201,
+    responses={**NOT_FOUND, 409: {"description": "Duplicate or event full"}},
+)
+async def register(
+    data: RegistrationCreate,
+    event: Event = Depends(get_event_or_404),
+    db: AsyncSession = Depends(get_db),
+):
+    """Register an employee for an event."""
+    try:
+        return await services.create_registration(db, event, data)
+    except services.ConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
+
+@app.get(
+    "/events/{event_id}/registrations",
+    response_model=list[RegistrationResponse],
+    responses=NOT_FOUND,
+)
+async def list_registrations(
+    event: Event = Depends(get_event_or_404),
+    db: AsyncSession = Depends(get_db),
+):
+    """View all registrations for an event."""
+    return await services.get_registrations(db, event.id)
+
+
+@app.delete(
+    "/registrations/{registration_id}",
+    status_code=204,
+    responses={404: {"description": "Registration not found"}},
+)
+async def cancel_registration(
+    registration_id: int, db: AsyncSession = Depends(get_db)
+):
+    """Cancel a registration."""
+    registration = await services.get_registration(db, registration_id)
+    if registration is None:
+        raise HTTPException(status_code=404, detail="Registration not found")
+    await services.delete_registration(db, registration)    

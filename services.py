@@ -1,9 +1,9 @@
 """Business logic and database operations."""
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import Event
-from schemas import EventCreate, EventUpdate
+from models import Event, Registration
+from schemas import EventCreate, EventUpdate, RegistrationCreate
 
 
 async def create_event(db: AsyncSession, data: EventCreate) -> Event:
@@ -36,3 +36,57 @@ async def delete_event(db: AsyncSession, event: Event) -> None:
     """Permanently delete an event."""
     await db.delete(event)
     await db.commit()
+class ConflictError(Exception):
+    """Raised when a registration breaks a business rule."""
+
+
+async def create_registration(
+    db: AsyncSession, event: Event, data: RegistrationCreate
+) -> Registration:
+    """Register an employee if the rules allow it."""
+    # Lock the event row so two people cannot take the last seat together.
+    capacity = await db.scalar(
+        select(Event.max_capacity).where(Event.id == event.id).with_for_update()
+    )
+    duplicate = await db.scalar(
+        select(Registration.id).where(
+            Registration.event_id == event.id,
+            Registration.employee_email == data.employee_email,
+        )
+    )
+    if duplicate is not None:
+        raise ConflictError("Employee is already registered for this event")
+
+    total = await db.scalar(
+        select(func.count(Registration.id)).where(Registration.event_id == event.id)
+    )
+    if total >= capacity:
+        raise ConflictError("Event is at full capacity")
+
+    registration = Registration(event_id=event.id, **data.model_dump())
+    db.add(registration)
+    await db.commit()
+    return registration
+
+
+async def get_registrations(db: AsyncSession, event_id: int) -> list[Registration]:
+    """Return all registrations for one event."""
+    result = await db.scalars(
+        select(Registration)
+        .where(Registration.event_id == event_id)
+        .order_by(Registration.id)
+    )
+    return list(result.all())
+
+
+async def get_registration(
+    db: AsyncSession, registration_id: int
+) -> Registration | None:
+    """Return one registration, or None."""
+    return await db.get(Registration, registration_id)
+
+
+async def delete_registration(db: AsyncSession, registration: Registration) -> None:
+    """Cancel a registration."""
+    await db.delete(registration)
+    await db.commit()    

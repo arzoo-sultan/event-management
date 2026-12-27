@@ -3,3 +3,4 @@ uvicorn[standard]
 sqlalchemy[asyncio]>=2.0
 asyncpg
 python-dotenv
+pydantic[email]
